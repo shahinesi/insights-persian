@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import pathlib
+from contextlib import contextmanager, suppress
 
 import chardet
 import frappe
@@ -9,6 +10,7 @@ import pandas as pd
 from frappe.model.base_document import BaseDocument
 from frappe.website.page_renderers.template_page import TemplatePage
 
+from insights.compat import ServiceUnavailableError
 from insights.hooks import insights_path
 
 
@@ -116,16 +118,45 @@ def refuse_delete_while_linked(doc, taken: tuple[str, ...]) -> None:
             )
 
 
-def create_execution_log(sql, time_taken=0, query_name=None, data_store=False):
-    frappe.get_doc(
-        {
-            "doctype": "Insights Query Execution Log",
-            "time_taken": time_taken,
-            "query": query_name,
-            "sql": sql,
-            "data_store": data_store,
-        }
-    ).insert(ignore_permissions=True)
+def create_execution_log(sql, time_taken=0, query_name=None, data_store=False, cache=None, error=None):
+    log = {
+        "doctype": "Insights Query Execution Log",
+        "time_taken": time_taken,
+        "query": query_name,
+        "sql": sql,
+        "data_store": data_store,
+        "cache": cache,
+    }
+    if error:
+        from insights.insights.doctype.insights_data_source_v3.connectors.duckdb import refused_by_writer
+
+        # the error the user reads may wrap the refusal; the log keeps the refusal
+        refusal = refused_by_writer(error)
+        error = refusal or error
+        log.update(
+            status="Locked" if refusal else "Failed", error_type=type(error).__name__, error=str(error)
+        )
+    frappe.get_doc(log).insert(ignore_permissions=True)
+
+
+@contextmanager
+def log_failed_execution(sql=None, query_name=None, data_store=False, cache=None):
+    """Keep a run that fails in the execution log, then let its error go on.
+
+    The log's table is MyISAM, so the row outlives the rollback of the request
+    that failed. A run the concurrency limit turned away never ran, and the
+    client retries it, so it is not kept. Nor is a run its reader stopped.
+    """
+    from insights.exceptions import QueryCancelled
+
+    try:
+        yield
+    except (ServiceUnavailableError, QueryCancelled):
+        raise
+    except Exception as e:
+        with suppress(Exception):  # nosemgrep - the run's own error is the one to raise
+            create_execution_log(sql, query_name=query_name, data_store=data_store, cache=cache, error=e)
+        raise
 
 
 def detect_encoding(file_path: str):
@@ -243,26 +274,35 @@ class InsightsPageRenderer(TemplatePage):
         self.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {allowed_origins}"
 
 
-def get_currency_symbols(codes) -> dict:
-    """The symbol for each currency code.
+def get_currencies(codes) -> dict:
+    """The symbol and number format of each currency code.
 
     Codes arrive with each result, so nothing is sent ahead. A code with no Currency
     row, or with no symbol, prints as the code, the way fmt_money does.
-    `hide_currency_symbol` empties every symbol.
+    `hide_currency_symbol` empties every symbol. A currency's number format is sent
+    only under `use_number_format_from_currency`, the flag Desk reads it under.
     """
     codes = {code for code in codes if code}
-    if not codes or frappe.utils.cint(frappe.defaults.get_global_default("hide_currency_symbol")):
+    if not codes:
         return {}
 
+    hide_symbol = frappe.utils.cint(frappe.defaults.get_global_default("hide_currency_symbol"))
+    use_currency_format = frappe.utils.cint(
+        frappe.db.get_single_value("System Settings", "use_number_format_from_currency")
+    )
     # one read: a measure pointed at the wrong column names as many codes as rows
     rows = frappe.db.get_all(
-        "Currency", filters={"name": ("in", list(codes))}, fields=["name", "symbol", "symbol_on_right"]
+        "Currency",
+        filters={"name": ("in", list(codes))},
+        fields=["name", "symbol", "symbol_on_right", "number_format"],
     )
     known = {row.name: row for row in rows}
+    empty = frappe._dict()
     return {
         code: {
-            "symbol": (known[code].symbol if code in known else None) or code,
-            "symbol_on_right": bool(known[code].symbol_on_right) if code in known else False,
+            "symbol": "" if hide_symbol else known.get(code, empty).symbol or code,
+            "symbol_on_right": bool(known.get(code, empty).symbol_on_right),
+            "number_format": (use_currency_format and known.get(code, empty).number_format) or "",
         }
         for code in codes
     }

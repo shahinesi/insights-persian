@@ -14,10 +14,14 @@ class InsightsQueryExecutionLog(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
+        cache: DF.Literal["", "Miss", "Forced", "Off"]
         data_source: DF.Data | None
+        data_store: DF.Check
+        error: DF.LongText | None
+        error_type: DF.Data | None
         query: DF.Data | None
-        use_data_store: DF.Check
         sql: DF.Code | None
+        status: DF.Literal["Success", "Failed", "Locked"]
         time_taken: DF.Float
     # end: auto-generated types
 
@@ -33,5 +37,5 @@ class InsightsQueryExecutionLog(Document):
 
 
 def on_doctype_update():
-    # Tables created before frappe 16 have no creation index, and clear_old_logs deletes by creation.
+    # Tables created before Frappe v16 have no creation index, and clear_old_logs deletes by creation.
     frappe.db.add_index("Insights Query Execution Log", ["creation"], index_name="creation")

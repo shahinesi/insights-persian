@@ -1,5 +1,7 @@
 import os
+import socket
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
@@ -296,7 +298,7 @@ class TestDataStoreCleanup(InsightsIntegrationTestCase):
             self.assertIn((schema, "tabcleanuporphan"), self.warehouse_tables(db))
 
         self.assertTrue(
-            frappe.db.exists("Error Log", {"method": "Data store cleanup kept an unexplained table"}),
+            frappe.get_all("Error Log", filters={"method": "Data store cleanup kept an unexplained table"}),
             "a table the sweep refuses to drop must leave a record that outlives the file log",
         )
 
@@ -391,6 +393,74 @@ class TestDataStoreCleanup(InsightsIntegrationTestCase):
             self.assertEqual(dropped, [])
             self.assertEqual(kept, [], "a known import job table is explained, so it raises no alarm")
             self.assertIn(("job_schema", "cleanup_job_table"), self.warehouse_tables(db))
+
+    # @feature data-store.cleanup-keeps-unexplained
+    def test_orphan_sweep_drops_a_leftover_table_a_live_table_holds(self):
+        """A dead import left `ibis_duckdb_table_*`; the live table has been re-imported since."""
+        self.create_table("tabCleanupLive")
+        schema = data_warehouse.get_warehouse_schema_name(DATA_SOURCE)
+        leftover = "ibis_duckdb_table_cleanuplive"
+
+        with self.warehouse_file() as (db, _):
+            db.raw_sql(f'create schema "{schema}"')
+            db.raw_sql(f'create table "{schema}".tabcleanuplive as select i as a, i as b from range(3) t(i)')
+            db.raw_sql(f'create table "{schema}".{leftover} as select i as b, i as a from range(3) t(i)')
+
+            with self.patched_write_connection(db):
+                dropped, kept = drop_orphan_warehouse_tables()
+
+            self.assertEqual(dropped, [f"{schema}.{leftover}"])
+            self.assertEqual(kept, [])
+            self.assertEqual(self.warehouse_tables(db), {(schema, "tabcleanuplive")})
+
+    # @feature data-store.cleanup-keeps-unexplained
+    def test_orphan_sweep_keeps_a_leftover_table_no_live_table_holds(self):
+        """More rows than the live table, or other columns: the leftover may hold rows nothing else does."""
+        self.create_table("tabCleanupLive")
+        schema = data_warehouse.get_warehouse_schema_name(DATA_SOURCE)
+
+        with self.warehouse_file() as (db, _):
+            db.raw_sql(f'create schema "{schema}"')
+            db.raw_sql(f'create table "{schema}".tabcleanuplive as select i as a, i as b from range(3) t(i)')
+            db.raw_sql(
+                f'create table "{schema}".ibis_duckdb_table_more as select i as a, i as b from range(4) t(i)'
+            )
+            db.raw_sql(
+                f'create table "{schema}".ibis_duckdb_table_other as select i as a, i as c from range(2) t(i)'
+            )
+
+            with self.patched_write_connection(db):
+                dropped, kept = drop_orphan_warehouse_tables()
+
+            self.assertEqual(dropped, [])
+            self.assertEqual(
+                sorted(kept), [f"{schema}.ibis_duckdb_table_more", f"{schema}.ibis_duckdb_table_other"]
+            )
+
+    # spill folders
+
+    # @feature data-store.spill-cleanup
+    def test_cleanup_drops_spill_folders_untouched_for_a_day(self):
+        with tempfile.TemporaryDirectory(prefix="insights_spill_cleanup_") as tmpdir:
+            path = str(Path(tmpdir) / "warehouse.duckdb")
+            spill = Path(f"{path}.tmp")
+            # a dead process, a recent one, and an idle one that still runs here
+            stale, recent, idle = (
+                spill / "other-host-1",
+                spill / "other-host-2",
+                spill / f"{socket.gethostname()}-{os.getpid()}",
+            )
+            for folder in (stale, recent, idle):
+                folder.mkdir(parents=True)
+                (folder / "duckdb_temp_storage_DEFAULT-0.tmp").write_bytes(b"x")
+            day_ago = time.time() - 25 * 60 * 60
+            for folder in (stale, idle):
+                os.utime(folder, (day_ago, day_ago))
+
+            with patch.object(insights.warehouse, "get_db_path", lambda: path):
+                self.assertEqual(data_warehouse.drop_stale_spill_folders(), 1)
+
+            self.assertEqual(sorted(p.name for p in spill.iterdir()), sorted([recent.name, idle.name]))
 
     # compaction
 

@@ -138,6 +138,24 @@ describe('a link to a chart the reader cannot open', () => {
 		expect(read.failed).toBe(true)
 		expect(read.failure).toBe('Not Found')
 	})
+
+	// @feature shared.missing-link permissions.denied-says-no-access
+	it('tells a missing chart from one the reader may not read', async () => {
+		const refused = (exc_type: string) =>
+			Promise.reject(Object.assign(new Error(exc_type), { exc_type }))
+		const answer = ({ chart }: { chart: string }) =>
+			refused(chart === 'chart-gone' ? 'DoesNotExistError' : 'PermissionError')
+		// both refuse, and only the first refusal is the card's
+		answers.set('insights.api.view.get_chart', answer)
+		answers.set('insights.api.view.get_chart_data', answer)
+		const gone = useChartView('chart-gone')
+		const denied = useChartView('chart-denied')
+
+		await Promise.all([gone.load(), denied.load()])
+
+		expect([gone.failed, gone.refusal]).toEqual([true, 'notFound'])
+		expect([denied.failed, denied.refusal]).toEqual([true, 'noAccess'])
+	})
 })
 
 // Not Permitted is a result, not a failure. The reader cannot retry or fix it,
@@ -383,6 +401,49 @@ describe('the builder grid rendering a card the dashboard lent a Period', () => 
 		expect((read.doc.config as any).window).toEqual({ span: 'current month' })
 		expect((read.drillSubject.chart.config as any).window).toEqual({ span: 'current month' })
 		expect((chart.doc.config as any).window).toBeUndefined()
+	})
+})
+
+describe('the builder rendering an axis at the Auto grain', () => {
+	// @feature charts.auto-grain charts.preview
+	it('renders and drills the axis at the grain the server grouped by, and leaves the edited config at Auto', async () => {
+		// `authoring.get_chart_data` resolves `auto` under the dashboard's
+		// filters and says which grain it used in `granularity`.
+		const chart = reactive({
+			doc: {
+				name: 'chart-37',
+				title: 'Traffic',
+				chart_type: 'Line',
+				query: 'query-37',
+				config: {
+					x_axis: {
+						dimension: {
+							column_name: 'date',
+							dimension_name: 'date',
+							data_type: 'Date',
+							granularity: 'auto',
+						},
+					},
+					y_axis: { series: [] },
+				} as any,
+			},
+		}) as unknown as Chart
+		answers.set('insights.api.authoring.get_chart_data', () =>
+			Promise.resolve({
+				columns: [{ name: 'date', type: 'Date' }],
+				rows: [{ date: '2026-10-01' }, { date: '2026-10-02' }],
+				granularity: { date: 'day' },
+			}),
+		)
+		const read = useChartPreview(chart)
+		await read.load()
+		await read.drillSubject.fetch([{ segment_filters: [], action: { rows: true } }])
+
+		const drilled = calls.find((c) => c.method === 'insights.api.authoring.get_drill_data')
+		expect((read.doc.config as any).x_axis.dimension.granularity).toBe('day')
+		expect(drilled.args.config.x_axis.dimension.granularity).toBe('day')
+		expect(read.drillSubject.drawnGrain).toBe('day')
+		expect((chart.doc.config as any).x_axis.dimension.granularity).toBe('auto')
 	})
 })
 
