@@ -38,16 +38,33 @@ jobs:
           git fetch --no-tags origin "refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/default"
           base_ref="refs/remotes/origin/default"
           upstream_ref="refs/remotes/upstream/${UPSTREAM_BRANCH}"
+
+          if git merge-base --is-ancestor "$upstream_ref" "$base_ref"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Latest upstream commit is already contained in the default branch."
+            exit 0
+          fi
+          if ! git merge-base "$base_ref" "$upstream_ref" >/dev/null 2>&1; then
+            echo "::error title=Unrelated Git history::Origin and upstream have no merge base; refusing to merge."
+            echo "No common merge base; stopped without changing the sync branch." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
           if git ls-remote --exit-code --heads origin "${SYNC_BRANCH}" >/dev/null 2>&1; then
             git fetch --no-tags origin "refs/heads/${SYNC_BRANCH}:refs/remotes/origin/sync"
-            git switch --create sync-work "refs/remotes/origin/sync"
-            if ! git merge-base --is-ancestor "$base_ref" HEAD; then
-              if ! git merge --no-edit --no-ff "$base_ref"; then
-                conflicts="$(git diff --name-only --diff-filter=U || true)"
-                echo "::error title=Conflict with default branch::Paths: ${conflicts:-unknown}"
-                printf 'Conflict with default branch. Paths: %s\n' "${conflicts:-unknown}" >> "$GITHUB_STEP_SUMMARY"
-                git merge --abort || true
-                exit 1
+            sync_ref="refs/remotes/origin/sync"
+            if git merge-base --is-ancestor "$sync_ref" "$base_ref"; then
+              git switch --create sync-work "$base_ref"
+            else
+              git switch --create sync-work "$sync_ref"
+              if ! git merge-base --is-ancestor "$base_ref" HEAD; then
+                if ! git merge --no-edit --no-ff "$base_ref"; then
+                  conflicts="$(git diff --name-only --diff-filter=U || true)"
+                  echo "::error title=Conflict with default branch::Paths: ${conflicts:-unknown}"
+                  printf 'Conflict with default branch. Paths: %s\\n' "${conflicts:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+                  git merge --abort || true
+                  exit 1
+                fi
               fi
             fi
           else
@@ -57,7 +74,7 @@ jobs:
             if ! git merge --no-edit --no-ff "$upstream_ref"; then
               conflicts="$(git diff --name-only --diff-filter=U || true)"
               echo "::error title=Upstream merge conflict::Paths: ${conflicts:-unknown}"
-              printf 'Conflict with upstream. Paths: %s\n' "${conflicts:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+              printf 'Conflict with upstream. Paths: %s\\n' "${conflicts:-unknown}" >> "$GITHUB_STEP_SUMMARY"
               git merge --abort || true
               exit 1
             fi
