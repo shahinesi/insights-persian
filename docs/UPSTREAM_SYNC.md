@@ -27,3 +27,7 @@ Diff و commitها را بررسی کنید؛ فقط پس از تأیید خود
 ## غیرفعال‌سازی
 
 از Settings → Actions → General → Disable actions برای کل مخزن استفاده کنید، یا ورودی schedule را از .github/workflows/upstream-sync.yml حذف و تغییر را از طریق PR ادغام کنید.
+
+## محدودیت GITHUB_TOKEN
+
+PRهایی که Workflow با GITHUB_TOKEN می‌سازد، رویداد pull_request را برای اجرای خودکار Workflowهای دیگر ایجاد نمی‌کنند. این Workflow نیز تست، build، migration یا deployment را dispatch نمی‌کند. برای اجرای CI پس از بررسی، آن را جداگانه و دستی از Actions اجرا کنید. PR upstream فقط پس از بررسی انسانی و با روش Merge Commit ادغام شود تا ارتباط تاریخچه با upstream حفظ شود.
