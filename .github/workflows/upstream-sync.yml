@@ -53,8 +53,8 @@ jobs:
           fi
 
           if git ls-remote --exit-code --heads origin "${SYNC_BRANCH}" >/dev/null 2>&1; then
-            git fetch --no-tags origin "refs/heads/${SYNC_BRANCH}:refs/remotes/origin/sync"
-            sync_ref="refs/remotes/origin/sync"
+            git fetch --no-tags origin "refs/heads/${SYNC_BRANCH}:refs/remotes/origin/sync/${UPSTREAM_BRANCH}"
+            sync_ref="refs/remotes/origin/sync/${UPSTREAM_BRANCH}"
             if git merge-base --is-ancestor "$sync_ref" "$base_ref"; then
               git switch --create sync-work "$base_ref"
             else
