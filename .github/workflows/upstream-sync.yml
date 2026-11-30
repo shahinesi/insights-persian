@@ -116,11 +116,17 @@ jobs:
           Base commit: ${BASE_SHA}
           Manual review is required. Conflicts stop the workflow. No tests, builds, migrations, deployments, or automatic merges run.
           EOF
-          pr_json="$(gh pr list --repo "$GH_REPO" --state open --base "$DEFAULT_BRANCH" --limit 100 --json number,headRepository,headRefName,baseRefName | jq --arg head_repo "$GH_REPO" --arg head_branch "$SYNC_BRANCH" --arg base_branch "$DEFAULT_BRANCH" '[.[] | select(.headRepository.nameWithOwner == $head_repo and .headRefName == $head_branch and .baseRefName == $base_branch)] | first // {}')"
+          pr_json="$(gh pr list --repo "$GH_REPO" --state all --base "$DEFAULT_BRANCH" --limit 100 --json number,headRepository,headRefName,baseRefName,state,mergedAt | jq --arg head_repo "$GH_REPO" --arg head_branch "$SYNC_BRANCH" --arg base_branch "$DEFAULT_BRANCH" '[.[] | select(.headRepository.nameWithOwner == $head_repo and .headRefName == $head_branch and .baseRefName == $base_branch)] | sort_by(.number) | last // {}')"
           pr_number="$(jq -r '.number // empty' <<< "$pr_json")"
-          if [[ -z "$pr_number" ]]; then
-            gh pr create --repo "$GH_REPO" --draft --base "$DEFAULT_BRANCH" --head "$SYNC_BRANCH" --title "chore(upstream): sync ${UPSTREAM_REPO} ${UPSTREAM_BRANCH}" --body-file "$body_file"
-          else
+          pr_state="$(jq -r '.state // empty' <<< "$pr_json")"
+          pr_merged_at="$(jq -r '.mergedAt // empty' <<< "$pr_json")"
+          if [[ "$pr_state" == "OPEN" ]]; then
             gh pr edit "$pr_number" --repo "$GH_REPO" --base "$DEFAULT_BRANCH" --title "chore(upstream): sync ${UPSTREAM_REPO} ${UPSTREAM_BRANCH}" --body-file "$body_file"
+          elif [[ "$pr_state" == "CLOSED" && -z "$pr_merged_at" ]]; then
+            echo "::error title=Closed upstream sync PR::PR #${pr_number} for ${SYNC_BRANCH} -> ${DEFAULT_BRANCH} is closed; review and reopen it manually if appropriate."
+            printf 'Closed sync PR #%s found for %s -> %s; no duplicate PR was created.\\n' "$pr_number" "$SYNC_BRANCH" "$DEFAULT_BRANCH" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          else
+            gh pr create --repo "$GH_REPO" --draft --base "$DEFAULT_BRANCH" --head "$SYNC_BRANCH" --title "chore(upstream): sync ${UPSTREAM_REPO} ${UPSTREAM_BRANCH}" --body-file "$body_file"
           fi
           rm -f "$body_file"
