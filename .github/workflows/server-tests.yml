@@ -121,6 +121,7 @@ jobs:
           key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
           restore-keys: |
             ${{ runner.os }}-yarn-
+            ${{ runner.os }}-
 
       - name: Install system dependencies
         run: |
@@ -169,13 +170,14 @@ jobs:
           TYPE: server
 
       # In this job, not a job of its own: each job takes a runner from the frappe
-      # org's shared pool, and waits in its queue.
+      # org's shared pool, and waits in its queue. Coverage upload is best-effort:
+      # the server test result must not depend on a Codecov token or service outage.
       - name: Upload coverage data
         uses: codecov/codecov-action@v6
         with:
           name: Server
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ${{ env.BENCH_PATH }}/sites/coverage.xml
-          fail_ci_if_error: true
+          fail_ci_if_error: false
           verbose: true
           flags: server
