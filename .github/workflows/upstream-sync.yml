@@ -116,7 +116,8 @@ jobs:
           Base commit: ${BASE_SHA}
           Manual review is required. Conflicts stop the workflow. No tests, builds, migrations, deployments, or automatic merges run.
           EOF
-          pr_number="$(gh pr list --repo "$GH_REPO" --state open --head "${GITHUB_REPOSITORY_OWNER}:${SYNC_BRANCH}" --json number --jq '.[0].number // empty')"
+          pr_json="$(gh pr list --repo "$GH_REPO" --state open --base "$DEFAULT_BRANCH" --limit 100 --json number,headRepository,headRefName,baseRefName | jq --arg head_repo "$GH_REPO" --arg head_branch "$SYNC_BRANCH" --arg base_branch "$DEFAULT_BRANCH" '[.[] | select(.headRepository.nameWithOwner == $head_repo and .headRefName == $head_branch and .baseRefName == $base_branch)] | first // {}')"
+          pr_number="$(jq -r '.number // empty' <<< "$pr_json")"
           if [[ -z "$pr_number" ]]; then
             gh pr create --repo "$GH_REPO" --draft --base "$DEFAULT_BRANCH" --head "$SYNC_BRANCH" --title "chore(upstream): sync ${UPSTREAM_REPO} ${UPSTREAM_BRANCH}" --body-file "$body_file"
           else
