@@ -15,6 +15,7 @@
 		"typecheck:baseline": "node tools/typecheck-baseline.mjs",
 		"test": "vitest run",
 		"test:localization": "vitest run src2/helpers/locale_format.test.ts",
+		"prebuild": "node tools/restore-frappe-ui-chart-helper.mjs",
 		"build": "vite build -l warn --base=/assets/insights/frontend/ && yarn copy-html-entry",
 		"build:islands": "node build-islands.mjs --production",
 		"copy-html-entry": "node tools/copy-html-entry.mjs",
