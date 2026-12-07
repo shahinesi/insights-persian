@@ -104,6 +104,34 @@ function shiftGregorianDay(value: string, days: number): string {
 	})
 }
 
+/** Move to an adjacent Jalali month using jalaali-js for calendar conversion. */
+export function shiftJalaliCalendarMonth(
+	year: number,
+	month: number,
+	direction: -1 | 1,
+): { year: number; month: number } {
+	if (direction !== -1 && direction !== 1) throw new RangeError('direction must be -1 or 1')
+	const first = toGregorian(year, month, 1)
+	const probe = new Date(Date.UTC(first.gy, first.gm - 1, first.gd))
+	probe.setUTCDate(probe.getUTCDate() + (direction < 0 ? -1 : 32))
+	const next = toJalaali(probe.getUTCFullYear(), probe.getUTCMonth() + 1, probe.getUTCDate())
+	return { year: next.jy, month: next.jm }
+}
+
+function shiftJalaliMonths(
+	year: number,
+	month: number,
+	count: number,
+): { year: number; month: number } {
+	if (!Number.isSafeInteger(count)) throw new RangeError('month count must be a safe integer')
+	let current = { year, month }
+	const direction: -1 | 1 = count < 0 ? -1 : 1
+	for (let remaining = Math.abs(count); remaining > 0; remaining -= 1) {
+		current = shiftJalaliCalendarMonth(current.year, current.month, direction)
+	}
+	return current
+}
+
 /** A Jalali calendar period expressed as canonical Gregorian ISO endpoints. */
 export function jalaliPeriodRange(
 	anchor: Date | string | undefined,
@@ -116,14 +144,14 @@ export function jalaliPeriodRange(
 	const monthsPerPeriod = unit === 'month' ? 1 : unit === 'quarter' ? 3 : 12
 	const currentStartMonth =
 		unit === 'month' ? jm : unit === 'quarter' ? Math.floor((jm - 1) / 3) * 3 + 1 : 1
-	const startIndex = (jy - 1) * 12 + currentStartMonth - 1 + offset * monthsPerPeriod
-	const startYear = Math.floor(startIndex / 12) + 1
-	const startMonth = (((startIndex % 12) + 12) % 12) + 1
-	const endIndex = startIndex + monthsPerPeriod - 1
-	const endYear = Math.floor(endIndex / 12) + 1
-	const endMonth = (((endIndex % 12) + 12) % 12) + 1
-	const start = toGregorian(startYear, startMonth, 1)
-	const end = toGregorian(endYear, endMonth, jalaaliMonthLength(endYear, endMonth))
+	const startMonth = shiftJalaliMonths(jy, currentStartMonth, offset * monthsPerPeriod)
+	const endMonth = shiftJalaliMonths(startMonth.year, startMonth.month, monthsPerPeriod - 1)
+	const start = toGregorian(startMonth.year, startMonth.month, 1)
+	const end = toGregorian(
+		endMonth.year,
+		endMonth.month,
+		jalaaliMonthLength(endMonth.year, endMonth.month),
+	)
 	return [
 		isoDate({ year: start.gy, month: start.gm, day: start.gd }),
 		isoDate({ year: end.gy, month: end.gm, day: end.gd }),

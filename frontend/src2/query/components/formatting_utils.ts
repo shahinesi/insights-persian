@@ -1,7 +1,8 @@
 import { Column } from '../../types/query.types'
-import { jalaaliMonthLength, toGregorian, toJalaali } from 'jalaali-js'
+import { toGregorian, toJalaali } from 'jalaali-js'
 import { getGregorianDateParts, type GregorianDateParts } from 'frappe-ui/localization'
 import { isPersianLocale } from '../../helpers/locale'
+import { shiftJalaliCalendarMonth } from '../../helpers/calendar'
 
 export type ConditionalColor = 'red' | 'amber' | 'green'
 
@@ -179,14 +180,10 @@ function shiftedCivilDate(date: CivilDate, days: number): CivilDate {
 }
 
 function previousOrNextPersianMonth(date: CalendarDate, direction: -1 | 1): CalendarDate {
-	const currentLength = jalaaliMonthLength(date.calendarYear, date.calendarMonth)
-	const gregorian = toGregorian(date.calendarYear, date.calendarMonth, direction < 0 ? 1 : currentLength)
-	const targetCivil = shiftedCivilDate(
-		{ year: gregorian.gy, month: gregorian.gm, day: gregorian.gd },
-		direction < 0 ? -1 : 1,
-	)
+	const target = shiftJalaliCalendarMonth(date.calendarYear, date.calendarMonth, direction)
+	const firstDay = toGregorian(target.year, target.month, 1)
 	return calendarDate(
-		new Date(Date.UTC(targetCivil.year, targetCivil.month - 1, targetCivil.day)),
+		new Date(Date.UTC(firstDay.gy, firstDay.gm - 1, firstDay.gd)),
 		true,
 	)
 }
