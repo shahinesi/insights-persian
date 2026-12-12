@@ -10,6 +10,7 @@ import {
 	numberQuickValues,
 	operatorOf,
 	parseNumber,
+	parseDatePhrase,
 	formatNumber,
 	resolveSpan,
 	selectedRowKey,
@@ -152,6 +153,18 @@ describe('the words a span is written in', () => {
 		expect(isPreset('current day')).toBe(true)
 		expect(isPreset('last 7 days')).toBe(true)
 		expect(isPreset('last 3 months')).toBe(false)
+	})
+})
+
+describe('typed Gregorian dates in date filters', () => {
+	// @feature query.filter-date-on-datetime
+	it('accepts real ISO days and rejects dates Day.js would otherwise normalize', () => {
+		expect(parseDatePhrase('2025-02-28')).toEqual({ operator: '=', value: '2025-02-28' })
+		expect(parseDatePhrase('2024-02-29')).toEqual({ operator: '=', value: '2024-02-29' })
+		expect(parseDatePhrase('2025-02-30')).toBeNull()
+		expect(parseDatePhrase('2025-02-30 to 2025-03-04')).toBeNull()
+		expect(parseDatePhrase('before 2025-02-30')).toBeNull()
+		expect(parseDatePhrase('after 2025-02-30')).toBeNull()
 	})
 })
 

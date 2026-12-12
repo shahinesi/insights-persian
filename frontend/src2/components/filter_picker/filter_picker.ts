@@ -505,7 +505,7 @@ export type ParsedDate = { operator: FilterOperator; value: FilterValue }
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 function isDay(text: string): boolean {
-	return DAY.test(text) && dayjs(text).isValid()
+	return DAY.test(text) && dayjs(text, 'YYYY-MM-DD', true).isValid()
 }
 
 /** What a typed date phrase means, where the value stage takes one. */
