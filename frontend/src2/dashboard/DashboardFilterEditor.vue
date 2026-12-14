@@ -177,7 +177,7 @@ function saveEdit() {
 		]"
 	>
 		<template #default>
-			<div class="flex flex-col min-h-[20rem] max-h-[20rem]">
+			<div class="flex flex-col">
 				<Tabs v-model="activeTab" :tabs="tabs" class="-mt-6">
 					<template #tab-panel="{ tab }">
 						<div v-if="tab.value === 'setup'" class="flex flex-col gap-4 pt-2">
