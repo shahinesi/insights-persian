@@ -22,6 +22,10 @@ from sqlalchemy import column as sa_column
 from sqlalchemy.sql import and_, case, distinct, func, or_, text
 
 from insights.exceptions import QueryRefused
+from insights.insights.doctype.insights_data_source_v3.ibis.jalali_periods import (
+    jalali_date_range,
+    shift_jalali_date,
+)
 
 DATE_TYPES = ("Date", "Datetime")
 
@@ -333,8 +337,18 @@ def get_last_day_of_week(date):
     return get_first_day_of_week(date) + datetime.timedelta(days=6)
 
 
+def is_persian_calendar():
+    """Use the same user/site language as the Insights interface."""
+    user = frappe.session.user
+    language = frappe.get_cached_value("User", user, "language") if user else None
+    language = language or frappe.db.get_single_value("System Settings", "language") or "en"
+    return language.lower().replace("_", "-").split("-")[0] == "fa"
+
+
 def get_current_date_range(unit, anchor=None):
     today = anchor or nowdate()
+    if unit in ("month", "quarter", "year") and is_persian_calendar():
+        return list(jalali_date_range(getdate(today), unit))
     if unit == "day":
         today_date = getdate(today)
         return [today_date, today_date]
@@ -400,6 +414,9 @@ def get_directional_date_range(direction, unit, number_of_unit, anchor=None):
     today = anchor or nowdate()
     opens, closes = (number_of_unit, 1) if direction < 0 else (1, number_of_unit)
     start, end = direction * opens, direction * closes
+    if unit in ("month", "quarter", "year") and is_persian_calendar():
+        anchor_date = getdate(today)
+        return [jalali_date_range(anchor_date, unit, start)[0], jalali_date_range(anchor_date, unit, end)[1]]
     if unit == "day":
         dates = [
             add_to_date(today, days=start),
@@ -577,6 +594,8 @@ def shift_anchor(anchor: datetime.date, unit: str, count: int) -> datetime.date:
     anchor = getdate(anchor)
     unit = unit.lower()
 
+    if unit in ("month", "quarter", "year") and is_persian_calendar():
+        return shift_jalali_date(anchor, count * {"month": 1, "quarter": 3, "year": 12}[unit])
     if unit == "day":
         return getdate(add_to_date(anchor, days=count))
     if unit == "week":

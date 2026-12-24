@@ -20,7 +20,7 @@ import { h } from 'vue'
 import { copy } from '../helpers'
 import { FIELDTYPES, getDefaultGranularity, GranularityType } from '../helpers/constants'
 import dayjs from '../helpers/dayjs'
-import { endOfPeriod, startOfPeriod } from '../helpers/calendar'
+import { endOfPeriod, jalaliPeriodRange, startOfPeriod } from '../helpers/calendar'
 import { formatLocaleDate, formatLocaleDateRange } from 'frappe-ui/localization'
 import { formatLocaleTime } from '../helpers/locale_format'
 import { isPersianLocale } from '../helpers/locale'
@@ -305,7 +305,18 @@ function formatDateBy(date: string, granularity: string, formats: Record<string,
 		return parsed.isValid() ? parsed.format(timeFormats[granularity]) : date
 	}
 
-	if (isPersian && ['week', 'month', 'quarter', 'year', 'fiscal_year'].includes(granularity)) {
+	if (isPersian && (granularity === 'month' || granularity === 'quarter' || granularity === 'year')) {
+		const range = jalaliPeriodRange(date.slice(0, 10), granularity)
+		if (!range) return date
+		return formatLocaleDateRange(
+			range[0],
+			range[1],
+			{ year: 'numeric', month: formats === AXIS_DATE_FORMATS ? 'short' : 'long', day: 'numeric' },
+			locale,
+		)
+	}
+
+	if (isPersian && ['week', 'fiscal_year'].includes(granularity)) {
 		const unit = (granularity === 'fiscal_year' ? 'fiscal year' : granularity) as SpanUnit
 		const parsed = dayjs(date)
 		if (!parsed.isValid()) return date

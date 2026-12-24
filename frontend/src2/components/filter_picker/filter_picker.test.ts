@@ -96,7 +96,7 @@ describe('the range a relative span covers', () => {
 	})
 
 	// @feature query.filter-relative-date
-	it('uses Jalali period bounds for Persian filters and keeps English spans unchanged', () => {
+	it('previews Jalali periods while retaining relative filter spans', () => {
 		const locale = session.user.locale
 		try {
 			session.user.locale = 'fa-IR'
@@ -108,13 +108,13 @@ describe('the range a relative span covers', () => {
 			])
 			expect(resolveSpan('current year', '2026-03-20')).toEqual(['2025-03-21', '2026-03-20'])
 			expect(filterForSpan('current month', '2026-03-20')).toEqual({
-				operator: 'between',
-				value: ['2026-02-20', '2026-03-20'],
+				operator: 'within',
+				value: { span: 'current month', anchor: '2026-03-20' },
 			})
 			session.user.locale = 'en-US'
 			expect(filterForSpan('current month', '2026-03-20')).toEqual({
 				operator: 'within',
-				value: { span: 'current month' },
+				value: { span: 'current month', anchor: '2026-03-20' },
 			})
 		} finally {
 			session.user.locale = locale

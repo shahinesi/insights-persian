@@ -44,7 +44,12 @@ from insights.insights.doctype.insights_data_source_v3.ibis_utils import (
     folded_a_tail,
     get_columns_from_schema,
 )
-from insights.insights.query_builders.sql_functions import read_on, resolve_timespan
+from insights.insights.query_builders.sql_functions import (
+    is_persian_calendar,
+    read_on,
+    resolve_timespan,
+    shift_anchor,
+)
 from insights.not_permitted import refuse
 from insights.permission_user import runs_as
 from insights.permissions import can_read_rows
@@ -982,6 +987,10 @@ def _grain_bucket(granularity: str, value, data_type: str) -> tuple:
     of day, and a bucket that would run past midnight ends where the day does:
     nothing on a clock is later, so it needs no upper end at all.
     """
+    if granularity in ("month", "quarter", "year") and data_type != "Time" and is_persian_calendar():
+        start = get_datetime(value)
+        return (start, get_datetime(shift_anchor(start.date(), granularity, 1)))
+
     step = grain_step(granularity)
     if data_type != "Time":
         start = get_datetime(value)

@@ -9,10 +9,12 @@ import pandas as pd
 from frappe.utils import now_datetime
 
 from insights.exceptions import QueryRefused
+from insights.insights.doctype.insights_data_source_v3.ibis.jalali_periods import jalali_period_start
 from insights.insights.query_builders.sql_functions import (
     get_fiscal_year_start_date,
     get_week_start_day_index,
     handle_timespan,
+    is_persian_calendar,
 )
 
 
@@ -1191,6 +1193,9 @@ def _grains(dtype):
 def _apply_granularity(column, granularity, data_type=None):
     """`column` moved to the start of its `granularity` period, keeping its name.
     The underscore keeps it out of the expression functions."""
+    if granularity in ("month", "quarter", "year") and is_persian_calendar():
+        return jalali_period_start(column, f"jalali_{granularity}").cast(column.type()).name(column.get_name())
+
     supported_granularities = [
         "second",
         "minute",
@@ -1474,6 +1479,8 @@ def month_start(column: ir.DateValue):
     Examples:
     - month_start(order_date)
     """
+    if is_persian_calendar():
+        return jalali_period_start(column, "jalali_month").cast(column.type())
     return column.truncate("M")
 
 
@@ -1486,6 +1493,8 @@ def quarter_start(column: ir.DateValue):
     Examples:
     - quarter_start(order_date)
     """
+    if is_persian_calendar():
+        return jalali_period_start(column, "jalali_quarter").cast(column.type())
     return column.truncate("Q")
 
 
@@ -1498,6 +1507,8 @@ def year_start(column: ir.DateValue):
     Examples:
     - year_start(order_date)
     """
+    if is_persian_calendar():
+        return jalali_period_start(column, "jalali_year").cast(column.type())
     return column.truncate("Y")
 
 

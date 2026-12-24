@@ -22,6 +22,7 @@ One row per thing a user can do or rely on. Slugs are `<area>.<feature>` in the 
 | query.filter-operators-by-type | The operators listed depend on the column's type: text, number or date. |
 | query.filter-number-range | A number filter lists presets cut from the column's own smallest and largest values, and a between range. |
 | query.filter-values | A text filter lists the column's distinct values to pick from. |
+| query.jalali-grain | A Jalali date grain groups dates by Persian month, quarter or year boundaries. |
 | query.filter-relative-date | A user filters on a date with the relative date picker: last, current or next N days, weeks, months, quarters, years or fiscal years. |
 | query.filter-relative-date-include-current | A relative date span can take in the current period. |
 | query.filter-relative-date-shift | A relative span can be measured from a shifted anchor rather than today. |

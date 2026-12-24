@@ -12,10 +12,16 @@ afterEach(() => {
 
 describe('localized chart date labels', () => {
 	// @feature charts.x-axis
-	it('labels Gregorian month buckets with their Jalali date span in Persian', () => {
+	it('labels a Jalali month by its own dates in Persian', () => {
 		session.user.locale = 'fa-IR'
-		expect(getAxisDate('2026-03-01', 'month')).toContain('1404')
-		expect(getFormattedDate('2026-03-01', 'month')).toContain('1405')
+		expect(getAxisDate('2026-08-23', 'month')).toContain('1405')
+		const label = getFormattedDate('2026-08-23', 'month')
+		expect(label).toContain('شهریور')
+		expect(label).toContain('31')
+		expect(label).not.toContain('مهر')
+		const quarter = getFormattedDate('2026-09-23', 'quarter')
+		expect(quarter).toContain('مهر')
+		expect(quarter).toContain('آذر')
 	})
 
 	// @feature charts.x-axis

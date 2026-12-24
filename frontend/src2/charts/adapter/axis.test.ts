@@ -2,6 +2,7 @@ import * as echarts from 'echarts'
 import { BarChart, LineChart, type ChartTokens } from 'frappe-ui/charts'
 import { describe, expect, it } from 'vitest'
 import type { ReferenceLine } from '../../types/chart.types'
+import session from '../../session'
 import { fitLine, takesTrendLine } from './axis'
 import { normalizeChartConfig, setStack } from '../helpers'
 import { adaptChart } from './index'
@@ -82,6 +83,23 @@ describe('the three axis types', () => {
 })
 
 describe('the category axis', () => {
+	// @feature query.jalali-grain
+	it('labels Persian periods at their actual Jalali boundaries', () => {
+		const locale = session.user.locale
+		try {
+			session.user.locale = 'fa-IR'
+			const axis = propsOf({
+				type: 'Line',
+				dimension: { name: 'order_date', type: 'Date', granularity: 'month' },
+				measures: ['revenue'],
+			}).xAxis
+			expect(axis.type).toBe('category')
+			expect(axis.format?.('2026-08-23')).toContain('شهریور')
+		} finally {
+			session.user.locale = locale
+		}
+	})
+
 	// @feature charts.x-axis
 	it('reads a text Dimension as categories', () => {
 		expect(propsOf({ type: 'Bar', dimension: 'region', measures: ['revenue'] }).xAxis).toEqual({

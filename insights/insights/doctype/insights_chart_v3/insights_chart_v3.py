@@ -26,7 +26,12 @@ from insights.insights.doctype.insights_chart_v3.chart_query import (
 from insights.insights.doctype.insights_chart_v3.record_link import record_links
 from insights.insights.doctype.insights_dashboard_v3.insights_dashboard_v3 import route_card_filters
 from insights.insights.doctype.insights_query_v3.insights_query_v3 import import_query
-from insights.insights.query_builders.sql_functions import reading_day, resolve_timespan
+from insights.insights.query_builders.sql_functions import (
+    is_persian_calendar,
+    reading_day,
+    resolve_timespan,
+    shift_anchor,
+)
 from insights.permission_user import runs_as
 from insights.permissions import can_export, can_read_rows
 from insights.utils import deep_convert_dict_to_dict, refuse_delete_while_linked
@@ -354,8 +359,12 @@ class InsightsChartv3(Document):
             if not grain or not last:
                 return {"previous": None}
             starts = {get_datetime(row[column]): index for index, row in enumerate(rows) if row.get(column)}
-            back = {unit: -count for unit, count in grain_step(grain).items()}
-            return {"previous": starts.get(add_to_date(get_datetime(last), **back))}
+            if grain in ("month", "quarter", "year") and is_persian_calendar():
+                previous = get_datetime(shift_anchor(getdate(last), grain, -1))
+            else:
+                back = {unit: -count for unit, count in grain_step(grain).items()}
+                previous = add_to_date(get_datetime(last), **back)
+            return {"previous": starts.get(previous)}
 
         starts = {getdate(row[column]): index for index, row in enumerate(rows) if row.get(column)}
 

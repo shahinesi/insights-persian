@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { wheneverChanges } from '../../helpers'
-import { calendarSpanFilter, resolvePersianSpan } from '../../helpers/calendar'
+import { resolvePersianSpan } from '../../helpers/calendar'
 import session from '../../session'
 import { __ } from '../../translation'
 import dayjs from '../../helpers/dayjs'
@@ -112,26 +112,12 @@ const predefinedRanges = computed(() => {
 })
 
 function onPredefinedRangeInput(rangeValue: string) {
-	const span = `current ${rangeValue.toLowerCase()}`
-	const localized = calendarSpanFilter(span, session.user.locale)
-	filter.value =
-		localized.operator === 'between'
-			? localized
-			: { operator: 'within', value: ['Current', rangeValue] }
+	filter.value = { operator: 'within', value: ['Current', rangeValue] }
 }
 
 function isRangeSelected(rangeValue: string) {
 	if (!filter.value || !filter.value.value) return false
 	const value = filter.value.value as string[]
-	const span = `current ${rangeValue.toLowerCase()}`
-	const localized = calendarSpanFilter(span, session.user.locale)
-	if (localized.operator === 'between') {
-		return (
-			filter.value.operator === 'between' &&
-			value[0] === localized.value[0] &&
-			value[1] === localized.value[1]
-		)
-	}
 	return filter.value.operator === 'within' && value[1] === rangeValue
 }
 

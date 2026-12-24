@@ -388,7 +388,7 @@ export function resolveSpan(span: string, anchor?: string): [string, string] {
 	return [from.format(DATE_FORMAT), to.format(DATE_FORMAT)]
 }
 
-/** A Persian month/quarter/year filter is sent as Gregorian ISO date bounds. */
+/** Relative spans are resolved by the server when the filter runs. */
 export function filterForSpan(
 	span: string,
 	anchor?: string,

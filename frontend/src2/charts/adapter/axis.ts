@@ -15,7 +15,9 @@ import type {
 import type { Component } from 'vue'
 import { toNumber } from '../../helpers'
 import { FIELDTYPES, isCalendarDateType } from '../../helpers/constants'
-import { getFormattedDate } from '../../query/helpers'
+import { getAxisDate, getFormattedDate } from '../../query/helpers'
+import { isPersianLocale } from '../../helpers/locale'
+import session from '../../session'
 import type {
 	MixedChartConfig,
 	ReferenceAggregate,
@@ -319,6 +321,13 @@ function stackingFor(
 function xAxisFor(dimension: Dimension): ChartXAxisOptions {
 	if (FIELDTYPES.NUMBER.includes(dimension.data_type)) return { type: 'value' }
 	if (!isCalendarDateType(dimension.data_type)) return { type: 'category' }
+
+	const grain = dimension.granularity
+	if (isPersianLocale(session.user?.locale) && grain && ['month', 'quarter', 'year'].includes(grain)) {
+		// Time-axis ticks are generated on Gregorian boundaries. Plot the actual
+		// grouped periods as categories so every label names its own Jalali period.
+		return { type: 'category', format: (value: any) => getAxisDate(String(value), grain) }
+	}
 
 	const axis: ChartXAxisOptions = { type: 'time' }
 	// The one grain a fiscal calendar adds and a plain one has no name for. It is

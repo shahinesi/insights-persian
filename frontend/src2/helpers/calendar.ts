@@ -41,6 +41,10 @@ function fiscalYearStart(): { month: number; date: number } {
 
 /** The first day of the period of `unit` that `date` falls in. */
 export function startOfPeriod(date: Dayjs, unit: SpanUnit): Dayjs {
+	if (isPersianLocale(session.user?.locale) && (unit === 'month' || unit === 'quarter' || unit === 'year')) {
+		const range = jalaliPeriodRange(date.format('YYYY-MM-DD'), unit)
+		if (range) return dayjs(range[0])
+	}
 	if (unit === 'week') {
 		return date.subtract((date.day() - weekStartDay() + 7) % 7, 'day').startOf('day')
 	}
@@ -55,7 +59,8 @@ export function startOfPeriod(date: Dayjs, unit: SpanUnit): Dayjs {
 
 /** The last day of the period of `unit` that `date` falls in. */
 export function endOfPeriod(date: Dayjs, unit: SpanUnit): Dayjs {
-	if (unit === 'week' || unit === 'fiscal year') {
+	if (unit === 'week' || unit === 'fiscal year' ||
+		(isPersianLocale(session.user?.locale) && ['month', 'quarter', 'year'].includes(unit))) {
 		return shiftPeriods(startOfPeriod(date, unit), unit, 1).subtract(1, 'day')
 	}
 	return date.endOf(unit as any)
@@ -63,6 +68,17 @@ export function endOfPeriod(date: Dayjs, unit: SpanUnit): Dayjs {
 
 /** `date` moved `count` periods of `unit`. */
 export function shiftPeriods(date: Dayjs, unit: SpanUnit, count: number): Dayjs {
+	if (isPersianLocale(session.user?.locale) && (unit === 'month' || unit === 'quarter' || unit === 'year')) {
+		const civil = gregorianDay(date.format('YYYY-MM-DD'))
+		if (civil) {
+			const { jy, jm, jd } = toJalaali(civil.year, civil.month, civil.day)
+			const index = jy * 12 + jm - 1 + count * { month: 1, quarter: 3, year: 12 }[unit]
+			const year = Math.floor(index / 12)
+			const month = ((index % 12) + 12) % 12 + 1
+			const result = toGregorian(year, month, Math.min(jd, jalaaliMonthLength(year, month)))
+			return dayjs(isoDate({ year: result.gy, month: result.gm, day: result.gd }))
+		}
+	}
 	if (unit === 'quarter') return date.add(count * 3, 'month')
 	// a fiscal year is twelve months long wherever it starts, so it moves by the year
 	if (unit === 'fiscal year') return date.add(count, 'year')
@@ -153,17 +169,11 @@ export function resolvePersianSpan(span: string, anchor?: string): [string, stri
 	return first && last ? [first[0], last[1]] : undefined
 }
 
-/** Keep English relative spans intact; send Persian calendar periods as ISO bounds. */
+/** Keep relative spans dynamic so the server resolves them when the query runs. */
 export function calendarSpanFilter(
 	span: string,
-	locale: string | null | undefined,
+	_locale: string | null | undefined,
 	anchor?: string,
-):
-	| { operator: 'between'; value: [string, string] }
-	| { operator: 'within'; value: { span: string } } {
-	if (isPersianLocale(locale)) {
-		const range = resolvePersianSpan(span, anchor)
-		if (range) return { operator: 'between', value: range }
-	}
-	return { operator: 'within', value: { span } }
+): { operator: 'within'; value: { span: string; anchor?: string } } {
+	return { operator: 'within', value: anchor ? { span, anchor } : { span } }
 }
